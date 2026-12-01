@@ -27,25 +27,16 @@ class VirtualMachine(models.Model):
     def is_stale(self):
         """Devuelve True si la VM no se ha actualizado en los últimos 5 minutos."""
         
-        # 1. Obtener el último estado
-        # Asumiendo que status_history es el related_name
-        latest_status = self.status_history.order_by('-timestamp').first() 
-        
-        if latest_status:
-            # 2. Calcular la diferencia de tiempo
-            # Asegurar que el timestamp sea timezone-aware
-            last_update = latest_status.timestamp 
-            now = timezone.now()
-            
-            time_difference = now - last_update
-            
-            # 3. Definir el umbral de 5 minutos
-            STALE_THRESHOLD = timedelta(minutes=5)
-            
-            return time_difference > STALE_THRESHOLD
-        
-        # Si no hay registros, también se considera desactualizado (stale)
-        return True
+        # Si no hay registros, se considera desactualizado (stale)
+        if not self.status_history.exists():
+            return True
+
+        # Se usa last_seen (hora del servidor al recibir el reporte) y no el
+        # timestamp del VMStatus, que lo manda el reporter con el reloj de la VM:
+        # una VM con el reloj atrasado unos minutos quedaba marcada offline
+        # de forma intermitente aunque estuviera reportando normalmente.
+        STALE_THRESHOLD = timedelta(minutes=5)
+        return timezone.now() - self.last_seen > STALE_THRESHOLD
     
 
 class VMStatus(models.Model):
